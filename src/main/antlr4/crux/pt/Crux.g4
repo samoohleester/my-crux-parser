@@ -59,6 +59,7 @@ op1 :
 op2 :
     MUL | DIV | AND;
 
+
 Var: 'var';
 
 OPEN_PAREN : '(';
@@ -90,6 +91,9 @@ LESS_THAN : '<';
 
 ADD : '+'; SUB : '-'; OR : '||';
 MUL : '*'; DIV : '/'; AND : '&&';
+
+True : 'true';
+False : 'false';
 
 Integer
  : '0'
