@@ -4,13 +4,13 @@ program: declList EOF;
 declList: decl*;
 
 decl
- : varDecl | arrayDecl | functionDefn;
+ : varDecl | arrayDecl | funcDefn;
 
 varDecl: Var Identifier type ';';
 
 type: Identifier;
 
-literal: Integer| True | False;
+literal: Integer | True | False;
 
 designator : Identifier (OPEN_BRACKET expr0 CLOSE_BRACKET)?;
 
@@ -30,7 +30,7 @@ paramList : (param (COMMA param)*)?;
 arrayDecl :
     Var Identifier OPEN_BRACKET Integer
     CLOSE_BRACKET type SEMICOLON;
-functionDefn:
+funcDefn:
     FUNC Identifier OPEN_PAREN paramList CLOSE_PAREN
     (type)? stmtBlock;
 
@@ -99,9 +99,6 @@ Integer
 Identifier
  : [a-zA-Z] [a-zA-Z0-9_]*
  ;
-
-
-
 
 
 WhiteSpaces
