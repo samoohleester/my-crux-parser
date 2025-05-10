@@ -96,8 +96,8 @@ public final class SymbolTable {
    */
 
   void enter() {
-    Map<String, Symbol> new_scope = new HashMap<>();
-    symbolScopes.add(new_scope);
+    Map<String, Symbol> newScope = new HashMap<>();
+    symbolScopes.add(newScope);
   }
 
   /**
@@ -114,11 +114,11 @@ public final class SymbolTable {
    */
   Symbol add(Position pos, String name, Type type) {
     Map<String, Symbol> mostRecentScope = symbolScopes.get(symbolScopes.size() - 1);
-    Symbol symbol_to_add = new Symbol(name, type);
+    Symbol symbolToAdd = new Symbol(name, type);
     if (mostRecentScope.containsKey(name)){return new Symbol(name, "DeclareSymbolError");}
 
-    mostRecentScope.put(name, symbol_to_add);
-    return symbol_to_add;
+    mostRecentScope.put(name, symbolToAdd);
+    return symbolToAdd;
   }
 
   /**
