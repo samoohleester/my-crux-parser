@@ -64,9 +64,9 @@ public final class ParseTreeLower {
    * @return a {@link DeclList} object representing the top-level AST.
    */
 
-  public DeclList lower(CruxParser.ProgramContext program) {
-    return null;
-  }
+//  public DeclList lower(CruxParser.ProgramContext program) {
+//    return null;
+//  }
 
   /**
    * Lower stmt list by lower individual stmt into AST.

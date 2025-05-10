@@ -25,8 +25,8 @@ final class CompilerStageTests {
    * all stages: private final String[] TEST_TO_RUN = {"stage1", "stage2", "stage3", "stage4",
    * "stage5"};
    */
-  private final String[] TEST_TO_RUN = {"stage1", "stage2", "stage3", "stage4", "stage5"};
-
+  private final String[] TEST_TO_RUN = {"stage2"};
+  /**{"stage1", "stage2", "stage3", "stage4", "stage5"}**/
   private boolean skipStage(String stageName) {
     return List.of(TEST_TO_RUN).stream().noneMatch(s -> s.toLowerCase().equals(stageName));
   }

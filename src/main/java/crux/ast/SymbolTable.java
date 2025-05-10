@@ -96,7 +96,8 @@ public final class SymbolTable {
    */
 
   void enter() {
-
+    Map<String, Symbol> new_scope = new HashMap<>();
+    symbolScopes.add(new_scope);
   }
 
   /**
@@ -104,7 +105,7 @@ public final class SymbolTable {
    */
 
   void exit() {
-
+    if (!symbolScopes.isEmpty()) {symbolScopes.remove(symbolScopes.size() - 1);}
   }
 
   /**
@@ -112,7 +113,12 @@ public final class SymbolTable {
    * current scope that's a declareation error.
    */
   Symbol add(Position pos, String name, Type type) {
-    return null;
+    Map<String, Symbol> mostRecentScope = symbolScopes.get(symbolScopes.size() - 1);
+    Symbol symbol_to_add = new Symbol(name, type);
+    if (mostRecentScope.containsKey(name)){return new Symbol(name, "DeclareSymbolError");}
+
+    mostRecentScope.put(name, symbol_to_add);
+    return symbol_to_add;
   }
 
   /**
@@ -134,7 +140,18 @@ public final class SymbolTable {
    * Try to find a symbol in the table starting form the most recent scope.
    */
   private Symbol find(String name) {
+    if (name == null || symbolScopes.isEmpty()){
+      return null;
+    }
 
+    Map<String, Symbol> currentScope;
+    for (int i = symbolScopes.size()-1; i >= 0; i--){
+      currentScope = symbolScopes.get(i);
+      if (currentScope != null) {
+        Symbol s = currentScope.get(name);
+        if (s!=null) {return s;}
+      }
+    }
     return null;
   }
 }
