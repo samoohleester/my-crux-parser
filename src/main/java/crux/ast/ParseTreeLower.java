@@ -191,7 +191,7 @@ public final class ParseTreeLower {
       FuncType funcType = new FuncType(funcTypeList, returnType);
 
       Symbol funcSymbol = symTab.add(funcPos, funcName, funcType);
-      List<Symbol> paramSymbolList = new ArrayList<Symbol>();
+      List<Symbol> paramSymbolList = new ArrayList<>();
       symTab.enter();
 
       for (CruxParser.ParamContext paramContext : ctx.paramList().param()){
@@ -241,7 +241,7 @@ public final class ParseTreeLower {
       Position assignPos = makePosition(ctx);
       Expression location = ctx.designator().accept(exprVisitor);
       if (location == null){
-        throw new AssertionError("Location is null");
+        throw new AssertionError("Location returned null");
       }
 
       Expression value = ctx.expr0().accept(exprVisitor);
@@ -354,7 +354,6 @@ public final class ParseTreeLower {
         return ctx.expr2().accept(exprVisitor);
       }
       if (ctx.expr1() != null && ctx.op1() != null){
-        Position pos = makePosition(ctx);
         Expression left = ctx.expr1().accept(exprVisitor);
         Expression right = ctx.expr2().accept(exprVisitor);
         return makeExpr(ctx.op1(), left, right);
@@ -381,21 +380,53 @@ public final class ParseTreeLower {
     /**
      * Parse Expr2 to OpExpr Node Parsing the expr should be exactly as described in the grammer
      */
-//    @Override
-//    public Expression visitExpr2(CruxParser.Expr2Context ctx) {
-//
-//    }
-//
-//    private Expression makeExpr(CruxParser.Op2Context op2, Expression left, Expression right) {
-//
-//    }
+    @Override
+    public Expression visitExpr2(CruxParser.Expr2Context ctx) {
+      if (ctx.expr2() != null && ctx.op2() != null) {
+        Expression lhs = ctx.expr2().accept(exprVisitor);
+        Expression rhs = ctx.expr3().accept(exprVisitor);
+        return makeExpr(ctx.op2(), lhs, rhs);
+      }
+
+      return ctx.expr3().accept(exprVisitor);
+    }
+
+    private Expression makeExpr(CruxParser.Op2Context op2, Expression left, Expression right) {
+      Position pos = left.getPosition();
+      String opText = op2.getText();
+      switch (opText){
+        case ("*"):
+          return new OpExpr(pos, Operation.MULT, left, right);
+        case ("/"):
+          return new OpExpr(pos, Operation.DIV, left, right);
+        case ("&&"):
+          return new OpExpr(pos, Operation.LOGIC_AND, left, right);
+        default:
+          throw new AssertionError("Unknown operator");
+      }
+    }
 
     /**
      * Parse Expr3 to OpExpr Node Parsing the expr should be exactly as described in the grammer
      */
-//    @Override
-//    public Expression visitExpr3(CruxParser.Expr3Context ctx) {
-//    }
+    @Override
+    public Expression visitExpr3(CruxParser.Expr3Context ctx) {
+      Position pos = makePosition(ctx);
+      if (ctx.expr3() != null){
+        Expression rhs = ctx.expr3().accept(exprVisitor);
+        return new OpExpr(pos, Operation.LOGIC_NOT, null, rhs);
+      } else if (ctx.expr0() != null){
+        return ctx.expr0().accept(exprVisitor);
+      } else if (ctx.designator() != null) {
+        return ctx.designator().accept(exprVisitor);
+      } else if (ctx.callExpr() != null){
+        return ctx.callExpr().accept(exprVisitor);
+      } else if (ctx.literal() != null){
+        return ctx.literal().accept(exprVisitor);
+      } else {
+        throw new AssertionError("Unknown Expression");
+      }
+    }
 
     /**
      * Create an Call Node
