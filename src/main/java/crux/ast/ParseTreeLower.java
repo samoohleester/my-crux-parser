@@ -65,6 +65,8 @@ public final class ParseTreeLower {
    */
 
   public DeclList lower(CruxParser.ProgramContext program) {
+    symTab.enter(); // create global scope
+
     ArrayList<Declaration> declList = new ArrayList<Declaration>();
     Position lineNum = makePosition(program);
 
@@ -84,8 +86,19 @@ public final class ParseTreeLower {
    * @return a {@link StatementList} AST object.
    */
   private StatementList lower(CruxParser.StmtListContext stmtList) {
-    return null;
-  }
+    ArrayList<Statement> statementList = new ArrayList<Statement>();
+    Position position = makePosition(stmtList);
+
+    for (CruxParser.StmtContext stmtContext : stmtList.stmt()){
+      Statement s = stmtContext.accept(stmtVisitor);
+      if (s != null){
+        statementList.add(s);
+      } else {
+        throw new AssertionError(String.format("Warning: Skipping invalid statement at %s%n", makePosition(stmtContext).line));
+      }
+    }
+    return new StatementList(position, statementList);
+  } // Complete ------------------------
 
   /**
    * Similar to {@link #lower(CruxParser.StmtListContext)}, but handles symbol table as well.
@@ -93,8 +106,21 @@ public final class ParseTreeLower {
    * @return a {@link StatementList} AST object.
    */
   private StatementList lower(CruxParser.StmtBlockContext stmtBlock) {
-    return null;
-  }
+    symTab.enter();
+
+    ArrayList<Statement> statementList = new ArrayList<Statement>();
+    Position position = makePosition(stmtBlock);
+    CruxParser.StmtListContext stmtListContext = stmtBlock.stmtList();
+
+    for (CruxParser.StmtContext stmtContext : stmtListContext.stmt()){
+      Statement s = stmtContext.accept(stmtVisitor);
+      if (s != null){
+        statementList.add(s);
+      }
+    }
+    symTab.exit();
+    return new StatementList(position, statementList);
+  } // Complete ----------------
 
   /**
    * A parse tree visitor to create AST nodes derived from {@link Declaration}
@@ -290,9 +316,23 @@ public final class ParseTreeLower {
     /**
      * Create an Literal Node
      */
-//    @Override
-//    public Expression visitLiteral(CruxParser.LiteralContext ctx) {
-//
-//    }
+    @Override
+    public Expression visitLiteral(CruxParser.LiteralContext ctx) {
+      Position pos = makePosition(ctx);
+
+      if (ctx.Integer() != null) {
+        int value = Integer.parseInt(ctx.Integer().getText());
+        return new LiteralInt(pos, value);
+      } else if (ctx.True() != null) {
+        boolean value = Boolean.parseBoolean(ctx.True().getText());
+        return new LiteralBool(pos, value);
+      } else if (ctx.False() != null ) {
+        boolean value = Boolean.parseBoolean(ctx.False().getText());
+        return new LiteralBool(pos, value);
+      } else {
+        throw new AssertionError("LiteralError at " + pos + ": No valid literals detected");
+      }
+
+    }
   }
 }
