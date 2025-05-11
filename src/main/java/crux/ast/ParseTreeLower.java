@@ -132,7 +132,7 @@ public final class ParseTreeLower {
     Position position = makePosition(stmtBlock);
     CruxParser.StmtListContext stmtListContext = stmtBlock.stmtList();
 
-    if (!stmtListContext.isEmpty()) {
+    if (!stmtListContext.stmt().isEmpty()) {
       for (CruxParser.StmtContext stmtContext : stmtListContext.stmt()) {
         Statement s = stmtContext.accept(stmtVisitor);
         if (s != null) {
@@ -318,7 +318,12 @@ public final class ParseTreeLower {
      */
     @Override
     public Statement visitLoopStmt(CruxParser.LoopStmtContext ctx) {
-      return null;
+      Position pos = makePosition(ctx);
+
+      StatementList loopBody = !ctx.stmtBlock().isEmpty()
+              ? lower(ctx.stmtBlock())
+              : new StatementList(pos, new ArrayList<>());
+      return new Loop(pos, loopBody);
     }
 
     /**
@@ -447,7 +452,8 @@ public final class ParseTreeLower {
       Position pos = makePosition(ctx);
       if (ctx.expr3() != null){
         Expression rhs = ctx.expr3().accept(exprVisitor);
-        return new OpExpr(pos, Operation.LOGIC_NOT, null, rhs);
+        //lhs cannot be null. check OpExpr.getChildren()
+        return new OpExpr(pos, Operation.LOGIC_NOT, rhs, null);
       } else if (ctx.expr0() != null){
         return ctx.expr0().accept(exprVisitor);
       } else if (ctx.designator() != null) {
