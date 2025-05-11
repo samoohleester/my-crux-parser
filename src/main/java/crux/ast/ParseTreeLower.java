@@ -6,6 +6,8 @@ import crux.pt.CruxParser;
 import crux.ast.types.*;
 import crux.ast.SymbolTable.Symbol;
 import org.antlr.v4.runtime.ParserRuleContext;
+
+import javax.swing.plaf.nimbus.State;
 import java.io.PrintStream;
 import java.sql.Array;
 import java.util.ArrayList;
@@ -67,6 +69,23 @@ public final class ParseTreeLower {
 
   public DeclList lower(CruxParser.ProgramContext program) {
     symTab.enter(); // create global scope
+    TypeList printIntArgs = new TypeList(); printIntArgs.append(new IntType());
+    symTab.add(null, "printInt", new FuncType(printIntArgs, new VoidType()));
+
+    TypeList printCharArgs = new TypeList(); printCharArgs.append(new IntType());
+    symTab.add(null, "printChar", new FuncType(printCharArgs, new VoidType()));
+
+    TypeList printLnArgs = new TypeList();
+    symTab.add(null, "println", new FuncType(printLnArgs, new VoidType()));
+
+    TypeList printBoolArgs = new TypeList(); printBoolArgs.append(new IntType());
+    symTab.add(null, "printBool", new FuncType(printLnArgs, new VoidType()));
+
+    TypeList readIntArgs = new TypeList();
+    symTab.add(null, "readInt", new FuncType(readIntArgs, new IntType()));
+
+    TypeList readCharArgs = new TypeList();
+    symTab.add(null, "readChar", new FuncType(readCharArgs, new IntType()));
 
     ArrayList<Declaration> declList = new ArrayList<Declaration>();
     Position lineNum = makePosition(program);
@@ -113,12 +132,15 @@ public final class ParseTreeLower {
     Position position = makePosition(stmtBlock);
     CruxParser.StmtListContext stmtListContext = stmtBlock.stmtList();
 
-    for (CruxParser.StmtContext stmtContext : stmtListContext.stmt()){
-      Statement s = stmtContext.accept(stmtVisitor);
-      if (s != null){
-        statementList.add(s);
+    if (!stmtListContext.isEmpty()) {
+      for (CruxParser.StmtContext stmtContext : stmtListContext.stmt()) {
+        Statement s = stmtContext.accept(stmtVisitor);
+        if (s != null) {
+          statementList.add(s);
+        }
       }
     }
+
     symTab.exit();
     return new StatementList(position, statementList);
   } // Complete ----------------
@@ -259,10 +281,10 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link FuncCall}
      */
-//    @Override
-//    public Statement visitCallStmt(CruxParser.CallStmtContext ctx) {
-//
-//    }
+    @Override
+    public Statement visitCallStmt(CruxParser.CallStmtContext ctx) {
+      return exprVisitor.visitCallExpr(ctx.callExpr());
+    }
 
     /**
      * Visit a parse tree if-else branch and create an AST {@link IfElseBranch}. The template code
@@ -271,10 +293,22 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link IfElseBranch}
      */
-//    @Override
-//    public Statement visitIfStmt(CruxParser.IfStmtContext ctx) {
-//
-//    }
+    @Override
+    public Statement visitIfStmt(CruxParser.IfStmtContext ctx) {
+      Position pos = makePosition(ctx);
+      Expression condition = ctx.expr0().accept(exprVisitor);
+
+      if (ctx.stmtBlock().isEmpty()) {
+        throw new AssertionError("If-Statement with no statement block!");
+      }
+
+      StatementList ifThen = lower(ctx.stmtBlock(0));
+      StatementList elseThen = ctx.stmtBlock().size() > 1
+              ? lower(ctx.stmtBlock(1))
+              : new StatementList(pos, new ArrayList<>());
+
+      return new IfElseBranch(pos, condition, ifThen, elseThen);
+    }
 
     /**
      * Visit a parse tree for loop and create an AST {@link Loop}. You're going to use a similar
@@ -282,9 +316,10 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link Loop}
      */
-//    @Override
-//    public Statement visitLoopStmt(CruxParser.LoopStmtContext ctx) {
-//    }
+    @Override
+    public Statement visitLoopStmt(CruxParser.LoopStmtContext ctx) {
+      return null;
+    }
 
     /**
      * Visit a parse tree return stmt and create an AST {@link Return}. Here we show a simple
@@ -319,12 +354,10 @@ public final class ParseTreeLower {
      */
     @Override
     public Expression visitExpr0(CruxParser.Expr0Context ctx) {
-      if (ctx.expr1().get(0) != null && ctx.expr1().get(1) == null) {
-        return ctx.expr1().get(0).accept(exprVisitor);
-      }
       Position pos = makePosition(ctx);
-      Expression left = ctx.expr1().get(0).accept(exprVisitor);
-      Expression right = ctx.expr1().get(1).accept(exprVisitor);
+      if (ctx.op0() == null) {return ctx.expr1(0).accept(exprVisitor);}
+      Expression left = ctx.expr1(0).accept(exprVisitor);
+      Expression right = ctx.expr1(1).accept(exprVisitor);
 
       switch (ctx.op0().getText()) {
         case ">=":
@@ -431,18 +464,49 @@ public final class ParseTreeLower {
     /**
      * Create an Call Node
      */
-//    @Override
-//    public FuncCall visitCallExpr(CruxParser.CallExprContext ctx) {
-//
-//    }
+    @Override
+    public FuncCall visitCallExpr(CruxParser.CallExprContext ctx) {
+      String calleeName = ctx.Identifier().getText();
+      Position pos = makePosition(ctx);
+      Symbol calleeSym = symTab.lookup(pos, calleeName);
+      List<Expression> argExpr = new ArrayList<>();
+      // possible error check: expect arguments when none are given (eg. foo() vs foo(a,b))
+
+      if (ctx.exprList().expr0() == null) {
+        return new FuncCall(pos, calleeSym, argExpr);
+      }
+      for (CruxParser.Expr0Context expr0Context : ctx.exprList().expr0()){
+        Expression expr = expr0Context.accept(exprVisitor);
+        if (expr != null) {
+          argExpr.add(expr);
+        } else {
+          throw new AssertionError("Invalid Argument Expression");
+        }
+      }
+      return new FuncCall(pos, calleeSym, argExpr);
+    }
 
     /**
      * visitDesignator will check for a name or ArrayAccess FYI it should account for the case when
      * the designator was dereferenced
      */
-//    @Override
-//    public Expression visitDesignator(CruxParser.DesignatorContext ctx) {
-//    }
+    @Override
+    public Expression visitDesignator(CruxParser.DesignatorContext ctx) {
+      String dsgName = ctx.Identifier().getText();
+      Position pos = makePosition(ctx);
+      Symbol s = symTab.lookup(pos, dsgName);
+
+      if (ctx.Identifier() != null){
+        if (ctx.expr0() != null) {
+          Expression index = ctx.expr0().accept(exprVisitor);
+          // check that index is int
+          return new ArrayAccess(pos, s, index);
+        }
+        return new VarAccess(pos, s);
+      } else {
+        throw new AssertionError("Designator Error: No Identifier");
+      }
+    }
 
     /**
      * Create an Literal Node
