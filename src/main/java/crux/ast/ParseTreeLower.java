@@ -151,7 +151,7 @@ public final class ParseTreeLower {
      */
     @Override
     public Declaration visitArrayDecl(CruxParser.ArrayDeclContext ctx) {
-      String arrayName = ctx.Var().getText();
+      String arrayName = ctx.Identifier().getText();
       Position lineNum = makePosition(ctx);
       int extent = Integer.parseInt(ctx.Integer().getText());
       Type base = makeType(ctx.type().getText());
@@ -226,19 +226,31 @@ public final class ParseTreeLower {
      * @return an AST {@link VarDecl}
      */
 
-//    @Override
-//    public Statement visitVarDecl(CruxParser.VarDeclContext ctx) {
-//
-//    }
+    @Override
+    public Statement visitVarDecl(CruxParser.VarDeclContext ctx) {
+      return declVisitor.visitVarDecl(ctx);
+    }
 
     /**
      * Visit a parse tree assignment stmt and create an AST {@link Assignment}
      *
      * @return an AST {@link Assignment}
      */
-//    @Override
-//    public Statement visitAssignStmt(CruxParser.AssignStmtContext ctx) {
-//    }
+    @Override
+    public Statement visitAssignStmt(CruxParser.AssignStmtContext ctx) {
+      Position assignPos = makePosition(ctx);
+      Expression location = ctx.designator().accept(exprVisitor);
+      if (location == null){
+        throw new AssertionError("Location is null");
+      }
+
+      Expression value = ctx.expr0().accept(exprVisitor);
+      if (value == null) {
+        throw new AssertionError("Empty value");
+      }
+
+      return new Assignment(assignPos, location ,value);
+    }
 
     /**
      * Visit a parse tree call stmt and create an AST {@link FuncCall}. Since {@link FuncCall} is
@@ -305,28 +317,75 @@ public final class ParseTreeLower {
     /**
      * Parse Expr0 to OpExpr Node Parsing the expr should be exactly as described in the grammer
      */
-//    @Override
-//    public Expression visitExpr0(CruxParser.Expr0Context ctx) {
-//    }
+    @Override
+    public Expression visitExpr0(CruxParser.Expr0Context ctx) {
+      if (ctx.expr1().get(0) != null && ctx.expr1().get(1) == null) {
+        return ctx.expr1().get(0).accept(exprVisitor);
+      }
+      Position pos = makePosition(ctx);
+      Expression left = ctx.expr1().get(0).accept(exprVisitor);
+      Expression right = ctx.expr1().get(1).accept(exprVisitor);
+
+      switch (ctx.op0().getText()) {
+        case ">=":
+          return new OpExpr(pos, Operation.GE, left, right);
+        case "<=":
+          return new OpExpr(pos, Operation.LE, left, right);
+        case "!=":
+          return new OpExpr(pos, Operation.NE, left, right);
+        case "==":
+          return new OpExpr(pos, Operation.EQ, left, right);
+        case ">":
+          return new OpExpr(pos, Operation.GT, left, right);
+        case "<":
+          return new OpExpr(pos, Operation.LT, left, right);
+        default:
+          throw new AssertionError("Unknown operator");
+
+      }
+    }
 
     /**
      * Parse Expr1 to OpExpr Node Parsing the expr should be exactly as described in the grammer
      */
-//    @Override
-//    public Expression visitExpr1(CruxParser.Expr1Context ctx) {
-//
-//    }
+    @Override
+    public Expression visitExpr1(CruxParser.Expr1Context ctx) {
+      if (ctx.expr2() != null && ctx.expr1() == null){
+        return ctx.expr2().accept(exprVisitor);
+      }
+      if (ctx.expr1() != null && ctx.op1() != null){
+        Position pos = makePosition(ctx);
+        Expression left = ctx.expr1().accept(exprVisitor);
+        Expression right = ctx.expr2().accept(exprVisitor);
+        return makeExpr(ctx.op1(), left, right);
+      }
+      return ctx.expr2().accept(exprVisitor);
+    }
 
-//    private Expression makeExpr(CruxParser.Op1Context op1, Expression left, Expression right) {
-//    }
+    private Expression makeExpr(CruxParser.Op1Context op1, Expression left, Expression right) {
+      Position pos = left.getPosition();
+      String opText = op1.getText();
+      switch (opText){
+        case ("+"):
+          return new OpExpr(pos, Operation.ADD, left, right);
+        case ("-"):
+          return new OpExpr(pos, Operation.SUB, left, right);
+        case ("||"):
+          return new OpExpr(pos, Operation.LOGIC_OR, left, right);
+        default:
+          throw new AssertionError("Unknown operator");
+      }
+
+    }
 
     /**
      * Parse Expr2 to OpExpr Node Parsing the expr should be exactly as described in the grammer
      */
 //    @Override
 //    public Expression visitExpr2(CruxParser.Expr2Context ctx) {
+//
 //    }
-
+//
 //    private Expression makeExpr(CruxParser.Op2Context op2, Expression left, Expression right) {
 //
 //    }
