@@ -332,25 +332,31 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link Return}
      */
-//    @Override
-//    public Statement visitReturnStmt(CruxParser.ReturnStmtContext ctx) {
-//    }
+    @Override
+    public Statement visitReturnStmt(CruxParser.ReturnStmtContext ctx) {
+      Position pos = makePosition(ctx);
+      if (ctx.expr0() == null){
+        throw new AssertionError("No return value");
+      }
+      Expression returnValue = ctx.expr0().accept(exprVisitor);
+      return new Return(pos, returnValue);
+    }
 
     /**
      * Creates a Break node
      */
-//    @Override
-//    public Statement visitBreakStmt(CruxParser.BreakStmtContext ctx) {
-//
-//    }
+    @Override
+    public Statement visitBreakStmt(CruxParser.BreakStmtContext ctx) {
+      return new Break(makePosition(ctx));
+    }
 
     /**
      * Creates a Continue node
      */
-//    @Override
-//    public Statement visitContinueStmt(CruxParser.ContinueStmtContext ctx) {
-//
-//    }
+    @Override
+    public Statement visitContinueStmt(CruxParser.ContinueStmtContext ctx) {
+      return new Continue(makePosition(ctx));
+    }
   }
 
   private final class ExprVisitor extends CruxBaseVisitor<Expression> {
