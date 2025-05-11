@@ -115,7 +115,11 @@ public final class SymbolTable {
   Symbol add(Position pos, String name, Type type) {
     Map<String, Symbol> mostRecentScope = symbolScopes.get(symbolScopes.size() - 1);
     Symbol symbolToAdd = new Symbol(name, type);
-    if (mostRecentScope.containsKey(name)){return new Symbol(name, "DeclareSymbolError");}
+    if (mostRecentScope.containsKey(name)){
+      err.printf("DeclareSymbolError%s[%s Already Exists]%n", pos, name);
+      encounteredError = true;
+      return new Symbol(name, "DeclareSymbolError");
+    }
 
     mostRecentScope.put(name, symbolToAdd);
     return symbolToAdd;

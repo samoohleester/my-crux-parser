@@ -3,3 +3,4 @@ a.s
 autotest.bin
 .idea/
 sha.txt
+src/test/java/crux/MyCustomTests.java

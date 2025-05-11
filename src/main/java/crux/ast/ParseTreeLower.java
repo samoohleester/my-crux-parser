@@ -49,6 +49,7 @@ public final class ParseTreeLower {
     }
   }
 
+
   /**
    *
    * @return True if any errors
@@ -57,7 +58,6 @@ public final class ParseTreeLower {
     return symTab.hasEncounteredError();
   }
 
-
   /**
    * Lower top-level parse tree to AST
    *
@@ -65,24 +65,36 @@ public final class ParseTreeLower {
    */
 
   public DeclList lower(CruxParser.ProgramContext program) {
-    return null;
-  }
+    ArrayList<Declaration> declList = new ArrayList<Declaration>();
+    Position lineNum = makePosition(program);
+
+    for (CruxParser.DeclContext declContext : program.declList().decl()) {
+      Declaration decl = declContext.accept(declVisitor);
+      if (decl != null){
+        declList.add(decl);
+      }
+    }
+
+    return new DeclList(lineNum, declList);
+  }   // Complete -------------------------------
 
   /**
    * Lower stmt list by lower individual stmt into AST.
    *
    * @return a {@link StatementList} AST object.
    */
-//  private StatementList lower(CruxParser.StmtListContext stmtList) {
-//  }
+  private StatementList lower(CruxParser.StmtListContext stmtList) {
+    return null;
+  }
 
   /**
    * Similar to {@link #lower(CruxParser.StmtListContext)}, but handles symbol table as well.
    *
    * @return a {@link StatementList} AST object.
    */
-//  private StatementList lower(CruxParser.StmtBlockContext stmtBlock) {
-//  }
+  private StatementList lower(CruxParser.StmtBlockContext stmtBlock) {
+    return null;
+  }
 
   /**
    * A parse tree visitor to create AST nodes derived from {@link Declaration}
@@ -94,9 +106,15 @@ public final class ParseTreeLower {
      * @return an AST {@link VarDecl}
      */
 
-//    @Override
-//    public VarDecl visitVarDecl(CruxParser.VarDeclContext ctx) {
-//    }
+    @Override
+    public VarDecl visitVarDecl(CruxParser.VarDeclContext ctx) {
+      Position lineNum = makePosition(ctx);
+      Type varType = makeType(ctx.type().getText());
+      String name = ctx.Identifier().getText();
+
+      Symbol symbolReturned = symTab.add(lineNum, name, varType);
+      return new VarDecl(lineNum, symbolReturned);
+    }
 
 
     /**
@@ -104,9 +122,17 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link ArrayDecl}
      */
-//    @Override
-//    public Declaration visitArrayDecl(CruxParser.ArrayDeclContext ctx) {
-//    }
+    @Override
+    public Declaration visitArrayDecl(CruxParser.ArrayDeclContext ctx) {
+      String arrayName = ctx.Var().getText();
+      Position lineNum = makePosition(ctx);
+      int extent = Integer.parseInt(ctx.Integer().getText());
+      Type base = makeType(ctx.type().getText());
+
+      ArrayType arrayType = new ArrayType(extent, base);
+      Symbol symbolReturned = symTab.add(lineNum, arrayName, arrayType);
+      return new ArrayDecl(lineNum, symbolReturned);
+    }
 
 
     /**
