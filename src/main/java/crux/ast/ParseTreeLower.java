@@ -7,6 +7,7 @@ import crux.ast.types.*;
 import crux.ast.SymbolTable.Symbol;
 import org.antlr.v4.runtime.ParserRuleContext;
 import java.io.PrintStream;
+import java.sql.Array;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -86,7 +87,7 @@ public final class ParseTreeLower {
    * @return a {@link StatementList} AST object.
    */
   private StatementList lower(CruxParser.StmtListContext stmtList) {
-    ArrayList<Statement> statementList = new ArrayList<Statement>();
+    List<Statement> statementList = new ArrayList<Statement>();
     Position position = makePosition(stmtList);
 
     for (CruxParser.StmtContext stmtContext : stmtList.stmt()){
@@ -108,7 +109,7 @@ public final class ParseTreeLower {
   private StatementList lower(CruxParser.StmtBlockContext stmtBlock) {
     symTab.enter();
 
-    ArrayList<Statement> statementList = new ArrayList<Statement>();
+    List<Statement> statementList = new ArrayList<Statement>();
     Position position = makePosition(stmtBlock);
     CruxParser.StmtListContext stmtListContext = stmtBlock.stmtList();
 
@@ -166,9 +167,49 @@ public final class ParseTreeLower {
      *
      * @return an AST {@link FuncDef}
      */
-//    @Override
-//    public Declaration visitFuncDefn(CruxParser.FuncDefnContext ctx) {
-//    }
+    @Override
+    public Declaration visitFuncDefn(CruxParser.FuncDefnContext ctx) {
+      Position funcPos = makePosition(ctx);
+      String funcName = ctx.Identifier().getText();
+      List<Type> paramTypes = new ArrayList<Type>();
+
+      Type returnType;
+      if (ctx.type() != null) {
+        returnType = makeType(ctx.type().getText());
+      } else {
+        returnType = new VoidType();
+      }
+
+      if (ctx.paramList() != null) {
+        for (CruxParser.ParamContext paramContext : ctx.paramList().param()){
+          Type paramType = makeType(paramContext.type().getText());
+          // note to self: in the future, add condition to check if param is void (arg cant be void)
+          paramTypes.add(paramType);
+        }
+      }
+      TypeList funcTypeList = new TypeList(paramTypes);
+      FuncType funcType = new FuncType(funcTypeList, returnType);
+
+      Symbol funcSymbol = symTab.add(funcPos, funcName, funcType);
+      List<Symbol> paramSymbolList = new ArrayList<Symbol>();
+      symTab.enter();
+
+      for (CruxParser.ParamContext paramContext : ctx.paramList().param()){
+        Position paramPos = makePosition(paramContext);
+        String paramName = paramContext.Identifier().getText();
+        // note to self: in the future, add condition to check if param is void (arg cant be void)
+        Type paramType = makeType(paramContext.type().getText());
+        Symbol paramSymbol = symTab.add(paramPos, paramName, paramType);
+        paramSymbolList.add(paramSymbol);
+      }
+
+      try {
+        StatementList stmtBlock = lower(ctx.stmtBlock());
+        return new FuncDef(funcPos, funcSymbol, paramSymbolList, stmtBlock);
+      } finally {
+        symTab.exit();
+      }
+    }
   }
 
 
