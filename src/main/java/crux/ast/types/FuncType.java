@@ -34,4 +34,9 @@ public final class FuncType extends Type implements java.io.Serializable {
     FuncType aType = (FuncType) that;
     return this.ret.equivalent(aType.ret) && this.args.equivalent(aType.args);
   }
+
+  @Override
+  public String toString() {
+    return "func(" + args + "):" + ret;
+  }
 }

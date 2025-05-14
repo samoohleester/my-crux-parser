@@ -27,8 +27,21 @@ public final class ArrayType extends Type implements java.io.Serializable {
   public boolean equivalent(Type that) {
     if (that.getClass() != ArrayType.class)
       return false;
-
     var aType = (ArrayType) that;
     return extent == aType.extent && base.equivalent(aType.base);
   }
+
+  @Override
+  public String toString() {
+    return String.format("array[%d,%s]", extent, base);
+  }
+
+
+  @Override
+  Type index(Type that) {
+    if (that instanceof IntType) {
+      return new ArrayType(getExtent(), getBase());}
+    return super.index(that);
+  }
 }
+

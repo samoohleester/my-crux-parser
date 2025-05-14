@@ -52,6 +52,18 @@ public final class TypeList extends Type implements Iterable<Type>, java.io.Seri
   }
 
   @Override
+  public String toString() {
+    StringBuilder sb = new StringBuilder();
+    sb.append("TypeList(");
+    for (int i = 0; i < list.size() - 1; ++i)
+      sb.append(list.get(i) + ", ");
+    if (list.size() >= 1)
+      sb.append(list.get(list.size() - 1));
+    sb.append(")");
+    return sb.toString();
+  }
+
+  @Override
   public Iterator<Type> iterator() {
     return null;
   }
