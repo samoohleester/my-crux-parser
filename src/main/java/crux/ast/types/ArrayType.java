@@ -40,7 +40,8 @@ public final class ArrayType extends Type implements java.io.Serializable {
   @Override
   Type index(Type that) {
     if (that instanceof IntType) {
-      return new ArrayType(getExtent(), getBase());}
+      return this;
+    }
     return super.index(that);
   }
 }

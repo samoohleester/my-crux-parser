@@ -78,8 +78,8 @@ public final class ParseTreeLower {
     TypeList printLnArgs = new TypeList();
     symTab.add(null, "println", new FuncType(printLnArgs, new VoidType()));
 
-    TypeList printBoolArgs = new TypeList(); printBoolArgs.append(new IntType());
-    symTab.add(null, "printBool", new FuncType(printLnArgs, new VoidType()));
+    TypeList printBoolArgs = new TypeList(); printBoolArgs.append(new BoolType());
+    symTab.add(null, "printBool", new FuncType(printBoolArgs, new VoidType()));
 
     TypeList readIntArgs = new TypeList();
     symTab.add(null, "readInt", new FuncType(readIntArgs, new IntType()));

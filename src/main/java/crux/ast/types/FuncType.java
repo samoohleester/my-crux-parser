@@ -36,6 +36,19 @@ public final class FuncType extends Type implements java.io.Serializable {
   }
 
   @Override
+  Type call(Type args) {
+    if (!(args instanceof TypeList)){
+      return new ErrorType("Expected arguments: " + args);
+    }
+    TypeList actualArgs = (TypeList) args;
+
+    if (this.args.equivalent(args)) {
+      return this.ret;
+    }
+    return super.call(args);
+  }
+
+  @Override
   public String toString() {
     return "func(" + args + "):" + ret;
   }

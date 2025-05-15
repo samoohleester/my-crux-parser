@@ -5,6 +5,7 @@ import crux.ast.*;
 import crux.ast.traversal.NullNodeVisitor;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -63,6 +64,9 @@ public final class TypeChecker {
 
     @Override
     public Void visit(VarAccess vaccess) {
+      Symbol symbol = vaccess.getSymbol();
+      Type type = symbol.getType();
+      setNodeType(vaccess, type);
       return null;
     }
 
@@ -73,6 +77,9 @@ public final class TypeChecker {
 
     @Override
     public Void visit(Assignment assignment) {
+      Type loc = inferType(assignment.getLocation());
+      Type val = inferType(assignment.getValue());
+      loc.assign(val);
       return null;
     }
 
@@ -83,7 +90,33 @@ public final class TypeChecker {
 
     @Override
     public Void visit(FuncCall funcCall) {
+      // Visits all argument expressions and implicitly sets types
+      for (Expression arg : funcCall.getArguments()){
+        arg.accept(this);
+      }
+
+      Symbol callee = funcCall.getCallee();
+
+      // Cannot declare as FuncType since .getType() returns base type
+      Type calleeType = callee.getType();
+
+      // Ensures type is FuncType
+      if (!(calleeType instanceof FuncType)){
+        setNodeType(funcCall, new ErrorType("Callee is not a function: " + callee.getName()));
+        return null;
+      }
+
+      FuncType funcType = (FuncType) calleeType;
+      TypeList actualArgTypes = new TypeList();
+
+      for (Expression arg : funcCall.getArguments()){
+        actualArgTypes.append(getType(arg));
+      }
+
+      Type result = funcType.call(actualArgTypes);
+      setNodeType(funcCall, result);
       return null;
+
     }
 
     @Override
@@ -93,11 +126,24 @@ public final class TypeChecker {
 
     @Override
     public Void visit(DeclList declList) {
+      for (Node n : declList.getChildren()){
+        n.accept(this);
+      }
       return null;
     }
 
     @Override
     public Void visit(FuncDef funcDef) {
+      currentFunctionSymbol = funcDef.getSymbol();
+      Type funcType = currentFunctionSymbol.getType();
+      if (!(funcType instanceof FuncType)){
+        setNodeType(funcDef, new ErrorType("Declared type of function is not FuncType."));
+        return null;
+      }
+      FuncType ft = (FuncType) funcType;
+      currentFunctionReturnType = ft.getRet();
+      funcDef.getStatements().accept(this);
+      setNodeType(funcDef, ft);
       return null;
     }
 
@@ -113,11 +159,13 @@ public final class TypeChecker {
 
     @Override
     public Void visit(LiteralBool literalBool) {
+      setNodeType(literalBool, new BoolType());
       return null;
     }
 
     @Override
     public Void visit(LiteralInt literalInt) {
+      setNodeType(literalInt, new IntType());
       return null;
     }
 
@@ -128,6 +176,51 @@ public final class TypeChecker {
 
     @Override
     public Void visit(OpExpr op) {
+      op.getLeft().accept(this);
+      if (op.getOp() != OpExpr.Operation.LOGIC_NOT){
+        op.getRight().accept(this);
+      }
+
+      Type left = getType(op.getLeft());
+      Type right = (op.getOp() != OpExpr.Operation.LOGIC_NOT)
+              ? getType(op.getRight())
+              : null;
+
+      Type resultType;
+
+      switch (op.getOp()){
+        case GT:
+        case GE:
+        case LT:
+        case LE:
+        case EQ:
+          resultType = left.compare(right);
+          break;
+        case ADD:
+          resultType = left.add(right);
+          break;
+        case SUB:
+          resultType = left.sub(right);
+          break;
+        case MULT:
+          resultType = left.mul(right);
+          break;
+        case DIV:
+          resultType = left.div(right);
+          break;
+        case LOGIC_AND:
+          resultType = left.and(right);
+          break;
+        case LOGIC_OR:
+          resultType = left.or(right);
+          break;
+        case LOGIC_NOT:
+          resultType = left.not();
+          break;
+        default:
+          resultType = new ErrorType("Unknown Operator...");
+      }
+      setNodeType(op, resultType);
       return null;
     }
 
@@ -138,11 +231,17 @@ public final class TypeChecker {
 
     @Override
     public Void visit(StatementList statementList) {
+      for (Node n : (statementList.getChildren())){
+        n.accept(this);
+      }
       return null;
     }
 
     @Override
     public Void visit(VarDecl varDecl) {
+      Symbol symbol = varDecl.getSymbol();
+      Type declaredType = symbol.getType();
+      setNodeType(varDecl, declaredType);
       return null;
     }
 
