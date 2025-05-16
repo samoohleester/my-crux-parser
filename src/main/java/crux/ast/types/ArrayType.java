@@ -44,5 +44,6 @@ public final class ArrayType extends Type implements java.io.Serializable {
     }
     return super.index(that);
   }
+
 }
 

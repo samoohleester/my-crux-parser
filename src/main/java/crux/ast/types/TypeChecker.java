@@ -4,6 +4,7 @@ import crux.ast.SymbolTable.Symbol;
 import crux.ast.*;
 import crux.ast.traversal.NullNodeVisitor;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -72,6 +73,14 @@ public final class TypeChecker {
 
     @Override
     public Void visit(ArrayDecl arrayDecl) {
+      Symbol symbol = arrayDecl.getSymbol();
+      Type type = symbol.getType();
+      if (!(type instanceof ArrayType)){
+        setNodeType(arrayDecl, new ErrorType("Declared Array Not ArrayType."));
+      }
+
+      setNodeType(arrayDecl, type);
+      lastStatementReturns = false;
       return null;
     }
 
@@ -79,12 +88,16 @@ public final class TypeChecker {
     public Void visit(Assignment assignment) {
       Type loc = inferType(assignment.getLocation());
       Type val = inferType(assignment.getValue());
-      loc.assign(val);
+
+      setNodeType(assignment, loc.assign(val));
+      lastStatementReturns = false;
       return null;
     }
 
     @Override
     public Void visit(Break brk) {
+      hasBreak = true;
+      lastStatementReturns = false;
       return null;
     }
 
@@ -115,6 +128,7 @@ public final class TypeChecker {
 
       Type result = funcType.call(actualArgTypes);
       setNodeType(funcCall, result);
+      lastStatementReturns = false;
       return null;
 
     }
@@ -140,21 +154,78 @@ public final class TypeChecker {
         setNodeType(funcDef, new ErrorType("Declared type of function is not FuncType."));
         return null;
       }
-      FuncType ft = (FuncType) funcType;
+
+      FuncType ft = ((FuncType) funcType);
       currentFunctionReturnType = ft.getRet();
+
+      // If function is main, check return type and params
+      if (currentFunctionSymbol.getName().equals("main")){
+        if (!funcDef.getParameters().isEmpty()){
+          addTypeError(funcDef, "main() must have no parameters.");
+          return null;
+        }
+        if (!(currentFunctionReturnType instanceof VoidType)){
+          addTypeError(funcDef, "main() must return void.");
+          return null;
+        }
+      }
+
+      // Verify all arguments are Int or Bool
+      List<Symbol> parameters = funcDef.getParameters();
+      for (Symbol s : parameters){
+        Type type = s.getType();
+        if (!(type instanceof IntType) && !(type instanceof BoolType)){
+          addTypeError(funcDef, "Invalid parameter types: " + type);
+        }
+      }
+
+
       funcDef.getStatements().accept(this);
-      setNodeType(funcDef, ft);
+
+      // Check whether return type matches
+      if (lastStatementReturns){
+        Type rType = ft.getRet();
+        if (currentFunctionReturnType != rType){
+          addTypeError(funcDef, "Wrong return type: " + rType);
+        }
+      } else {
+        if (!(currentFunctionReturnType instanceof VoidType)){
+          addTypeError(funcDef, "Requires return statement");
+        }
+      }
+
       return null;
     }
 
     @Override
     public Void visit(IfElseBranch ifElseBranch) {
+      ifElseBranch.getCondition().accept(this);
+      if (!((getType(ifElseBranch.getCondition()) instanceof BoolType))){
+        setNodeType(ifElseBranch, new ErrorType("Condition is not boolean."));
+      }
+
+      ifElseBranch.getThenBlock().accept(this);
+      ifElseBranch.getElseBlock().accept(this);
       return null;
     }
 
     @Override
     public Void visit(ArrayAccess access) {
+      access.getIndex().accept(this);
+      Type indexType = getType(access.getIndex());
+
+      Symbol arraySymbol = access.getBase();
+      Type arrayType = arraySymbol.getType();
+
+      if (!(arrayType instanceof ArrayType)) {
+        setNodeType(access, new ErrorType("Base symbol is not an array: " + arraySymbol.getName()));
+        return null;
+      }
+
+      Type resultType = arrayType.index(indexType);
+      setNodeType(access, resultType);
       return null;
+
     }
 
     @Override
@@ -171,6 +242,8 @@ public final class TypeChecker {
 
     @Override
     public Void visit(Loop loop) {
+      hasBreak = false;
+      loop.getBody().accept(this);
       return null;
     }
 
@@ -226,11 +299,19 @@ public final class TypeChecker {
 
     @Override
     public Void visit(Return ret) {
+      ret.getValue().accept(this);
+      Type returnExprType = getType(ret.getValue());
+      if (!(returnExprType.equivalent(currentFunctionReturnType))){
+        addTypeError(ret, "Return type mismatch: expected " + currentFunctionReturnType + ", but got " + returnExprType);
+      }
+      setNodeType(ret, returnExprType);
+      lastStatementReturns = true;
       return null;
     }
 
     @Override
     public Void visit(StatementList statementList) {
+      lastStatementReturns = false;
       for (Node n : (statementList.getChildren())){
         n.accept(this);
       }
@@ -242,6 +323,8 @@ public final class TypeChecker {
       Symbol symbol = varDecl.getSymbol();
       Type declaredType = symbol.getType();
       setNodeType(varDecl, declaredType);
+      lastStatementReturns = false;
+
       return null;
     }
 
