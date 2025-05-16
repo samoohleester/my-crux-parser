@@ -43,13 +43,13 @@ public final class IntType extends Type implements java.io.Serializable {
 
   @Override
   Type compare(Type that) {
-    if (equivalent(that)) {return new IntType();}
+    if (equivalent(that)) {return new BoolType();}
     return super.compare(that);
   }
 
   @Override
   Type assign(Type source) {
-    if (equivalent(source)) {return new IntType();}
+    if (equivalent(source)) {return new VoidType();}
     return super.assign(source);
   }
 

@@ -79,6 +79,12 @@ public final class TypeChecker {
         setNodeType(arrayDecl, new ErrorType("Declared Array Not ArrayType."));
       }
 
+      Type baseType = ((ArrayType) type).getBase();
+      if (!(baseType instanceof IntType) && !(baseType instanceof BoolType)) {
+        setNodeType(arrayDecl, new ErrorType("Invalid base type for array: " + baseType));
+        return null;
+      }
+
       setNodeType(arrayDecl, type);
       lastStatementReturns = false;
       return null;
@@ -200,8 +206,9 @@ public final class TypeChecker {
     @Override
     public Void visit(IfElseBranch ifElseBranch) {
       ifElseBranch.getCondition().accept(this);
-      if (!((getType(ifElseBranch.getCondition()) instanceof BoolType))){
-        setNodeType(ifElseBranch, new ErrorType("Condition is not boolean."));
+      Type conditionType = getType(ifElseBranch.getCondition());
+      if (!(conditionType instanceof BoolType)){
+        setNodeType(ifElseBranch, new ErrorType("Condition is not boolean; it is: " + conditionType));
       }
 
       ifElseBranch.getThenBlock().accept(this);
@@ -212,16 +219,17 @@ public final class TypeChecker {
     @Override
     public Void visit(ArrayAccess access) {
       access.getIndex().accept(this);
+
       Type indexType = getType(access.getIndex());
-
       Symbol arraySymbol = access.getBase();
-      Type arrayType = arraySymbol.getType();
+      Type baseType = arraySymbol.getType();
 
-      if (!(arrayType instanceof ArrayType)) {
+      if (!(baseType instanceof ArrayType)) {
         setNodeType(access, new ErrorType("Base symbol is not an array: " + arraySymbol.getName()));
         return null;
       }
 
+      ArrayType arrayType = (ArrayType) baseType;
       Type resultType = arrayType.index(indexType);
       setNodeType(access, resultType);
       return null;
@@ -266,6 +274,7 @@ public final class TypeChecker {
         case GE:
         case LT:
         case LE:
+        case NE:
         case EQ:
           resultType = left.compare(right);
           break;
@@ -322,6 +331,9 @@ public final class TypeChecker {
     public Void visit(VarDecl varDecl) {
       Symbol symbol = varDecl.getSymbol();
       Type declaredType = symbol.getType();
+      if (!(declaredType instanceof IntType ) && !(declaredType instanceof BoolType)){
+        setNodeType(varDecl, new ErrorType("Declared Array Not ArrayType."));
+      }
       setNodeType(varDecl, declaredType);
       lastStatementReturns = false;
 
