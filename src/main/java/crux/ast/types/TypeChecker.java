@@ -154,6 +154,7 @@ public final class TypeChecker {
 
     @Override
     public Void visit(FuncDef funcDef) {
+      lastStatementReturns = false;
       currentFunctionSymbol = funcDef.getSymbol();
       Type funcType = currentFunctionSymbol.getType();
       if (!(funcType instanceof FuncType)){
@@ -189,17 +190,11 @@ public final class TypeChecker {
       funcDef.getStatements().accept(this);
 
       // Check whether return type matches
-      if (lastStatementReturns){
-        Type rType = ft.getRet();
-        if (currentFunctionReturnType != rType){
-          addTypeError(funcDef, "Wrong return type: " + rType);
-        }
-      } else {
-        if (!(currentFunctionReturnType instanceof VoidType)){
+      if (!(currentFunctionReturnType instanceof VoidType) && (!lastStatementReturns)){
           addTypeError(funcDef, "Requires return statement");
-        }
       }
 
+      setNodeType(funcDef, funcType);
       return null;
     }
 
@@ -211,8 +206,16 @@ public final class TypeChecker {
         setNodeType(ifElseBranch, new ErrorType("Condition is not boolean; it is: " + conditionType));
       }
 
+      boolean previousReturn = lastStatementReturns;
+      lastStatementReturns = false;
       ifElseBranch.getThenBlock().accept(this);
+      boolean thenReturns = lastStatementReturns;
+
+      lastStatementReturns = false;
       ifElseBranch.getElseBlock().accept(this);
+      boolean elseReturns = lastStatementReturns;
+
+      lastStatementReturns = thenReturns && elseReturns;
       return null;
     }
 
