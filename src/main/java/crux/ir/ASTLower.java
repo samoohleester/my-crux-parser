@@ -83,7 +83,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
       Declaration decl = (Declaration) node;
       decl.accept(this);
     }
-    return new InstPair(new NopInst(), new NopInst());
+    return null;
   }
 
   /**
@@ -96,22 +96,26 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     mCurrentFunction = new Function(symbol.getName(), (FuncType) symbol.getType());
     mCurrentLocalVarMap = new HashMap<Symbol, LocalVar>();
 
+    List<LocalVar> argList = new ArrayList<>();
     List<Symbol> paramList = funcDef.getParameters();
     if (!paramList.isEmpty()) {
       for (Symbol param : paramList) {
         if (param.getType() != null) {
           LocalVar paramVar = mCurrentFunction.getTempVar(param.getType());
+          argList.add(paramVar);
           mCurrentLocalVarMap.put(param, paramVar);
         }
       }
     }
-
-    funcDef.getStatements().accept(this);
-
+    mCurrentFunction.setArguments(argList);
     mCurrentProgram.addFunction(mCurrentFunction);
+    InstPair body = funcDef.getStatements().accept(this);
+
+    mCurrentFunction.setStart(body.getStart());
+
     mCurrentFunction = null;
     mCurrentLocalVarMap = null;
-    return new InstPair(new NopInst(), new NopInst());
+    return null;
   }
 
   @Override
