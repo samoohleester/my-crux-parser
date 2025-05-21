@@ -6,7 +6,7 @@ import crux.ast.traversal.NodeVisitor;
 import crux.ast.types.*;
 import crux.ir.insts.*;
 
-import java.lang.reflect.Array;
+import java.sql.Array;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -81,25 +81,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
       if (!(node instanceof Declaration)) {continue;}
 
       Declaration decl = (Declaration) node;
-      if (decl instanceof FuncDef) {
-        FuncDef funcDef = (FuncDef) decl;
-        Symbol symbol = funcDef.getSymbol();
-        mCurrentFunction = new Function(symbol.getName(), (FuncType) symbol.getType());
-        mCurrentLocalVarMap = new HashMap<Symbol, LocalVar>();
-        for (Symbol param : funcDef.getParameters()){
-          LocalVar paramVar = mCurrentFunction.getTempVar(param.getType());
-          mCurrentLocalVarMap.put(param, paramVar);
-        }
-
-        funcDef.getStatements().accept(this);
-        mCurrentProgram.addFunction(mCurrentFunction);
-
-        mCurrentFunction = null;
-        mCurrentLocalVarMap = null;
-
-      } else {
-        decl.accept(this);
-      }
+      decl.accept(this);
     }
     return new InstPair(new NopInst(), new NopInst());
   }
@@ -110,12 +92,45 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(FuncDef funcDef) {
-    return null;
+    Symbol symbol = funcDef.getSymbol();
+    mCurrentFunction = new Function(symbol.getName(), (FuncType) symbol.getType());
+    mCurrentLocalVarMap = new HashMap<Symbol, LocalVar>();
+
+    List<Symbol> paramList = funcDef.getParameters();
+    if (!paramList.isEmpty()) {
+      for (Symbol param : paramList) {
+        if (param.getType() != null) {
+          LocalVar paramVar = mCurrentFunction.getTempVar(param.getType());
+          mCurrentLocalVarMap.put(param, paramVar);
+        }
+      }
+    }
+
+    funcDef.getStatements().accept(this);
+
+    mCurrentProgram.addFunction(mCurrentFunction);
+    mCurrentFunction = null;
+    mCurrentLocalVarMap = null;
+    return new InstPair(new NopInst(), new NopInst());
   }
 
   @Override
   public InstPair visit(StatementList statementList) {
-    return null;
+    Instruction start = new NopInst();
+    Instruction current = start;
+    for (Node n : statementList.getChildren()){
+      Statement statement = (Statement) n;
+      InstPair statementIP = statement.accept(this);
+      if (!(statementIP.getStart() instanceof NopInst)){
+        addEdge(current, statementIP.getStart());
+        current = statementIP.getEnd();
+      }
+    }
+//    if (current == start) {
+//      return new InstPair(start, new NopInst());
+//    }
+    return new InstPair(start, current);
+
   }
 
   /**
@@ -222,7 +237,36 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(FuncCall funcCall) {
-    return null;
+    Symbol callee = funcCall.getCallee();
+    List<LocalVar> paramVars = new ArrayList<>();
+    Instruction firstInst = new NopInst();
+    Instruction lastInst = firstInst;
+    for (Expression arg : funcCall.getArguments()){
+      InstPair argIP = arg.accept(this);
+      addEdge(lastInst, argIP.getStart());
+      lastInst = argIP.getEnd();
+
+      // getValue guaranteed to be LocalVar
+      // Even BoolConst/IntConst are stored in LocalVar
+      // Check visit(Bool/IntConst) !
+      paramVars.add((LocalVar) argIP.getValue());
+    }
+
+    CallInst callInst;
+    Type returnType = ((FuncType) callee.getType()).getRet();
+    if (!(returnType instanceof VoidType)){
+      // Non-void function
+      LocalVar resultVar = mCurrentFunction.getTempVar(returnType);
+      callInst = new CallInst(resultVar, callee, paramVars);
+
+      addEdge(lastInst, callInst);
+      return new InstPair(firstInst, callInst, resultVar);
+    } else {
+      // Void function
+      callInst = new CallInst(callee, paramVars);
+      addEdge(lastInst, callInst);
+      return new InstPair(firstInst, callInst);
+    }
   }
 
   /**
@@ -277,7 +321,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     LocalVar dest = mCurrentFunction.getTempVar(literalBool.getType());
     BooleanConstant boolVal = BooleanConstant.get(mCurrentProgram, literalBool.getValue());
     CopyInst copyInst = new CopyInst(dest, boolVal);
-    return new InstPair(copyInst, boolVal);
+//    return new InstPair(copyInst, boolVal);
+    return new InstPair(copyInst, dest);
   }
 
   /**
@@ -288,7 +333,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     LocalVar dest = mCurrentFunction.getTempVar(literalInt.getType());
     IntegerConstant intVal = IntegerConstant.get(mCurrentProgram, literalInt.getValue());
     CopyInst copyInst = new CopyInst(dest, intVal);
-    return new InstPair(copyInst, intVal);
+//    return new InstPair(copyInst, intVal);
+    return new InstPair(copyInst, dest);
   }
 
   /**
