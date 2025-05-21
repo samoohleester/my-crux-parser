@@ -76,7 +76,32 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     // mCurrentProgram - updated when visiting declarationList
     // mCurrentFunction - updated when function is defined / CFG is constructed
     // mCurrentLocalVarMap - keeps track of local variable in the current function
-    return null;
+    mCurrentProgram = new Program();
+    for (Node node : declList.getChildren()){
+      if (!(node instanceof Declaration)) {continue;}
+
+      Declaration decl = (Declaration) node;
+      if (decl instanceof FuncDef) {
+        FuncDef funcDef = (FuncDef) decl;
+        Symbol symbol = funcDef.getSymbol();
+        mCurrentFunction = new Function(symbol.getName(), (FuncType) symbol.getType());
+        mCurrentLocalVarMap = new HashMap<Symbol, LocalVar>();
+        for (Symbol param : funcDef.getParameters()){
+          LocalVar paramVar = mCurrentFunction.getTempVar(param.getType());
+          mCurrentLocalVarMap.put(param, paramVar);
+        }
+
+        funcDef.getStatements().accept(this);
+        mCurrentProgram.addFunction(mCurrentFunction);
+
+        mCurrentFunction = null;
+        mCurrentLocalVarMap = null;
+
+      } else {
+        decl.accept(this);
+      }
+    }
+    return new InstPair(new NopInst(), new NopInst());
   }
 
   /**
