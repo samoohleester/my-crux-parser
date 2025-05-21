@@ -6,6 +6,7 @@ import crux.ast.traversal.NodeVisitor;
 import crux.ast.types.*;
 import crux.ir.insts.*;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -97,7 +98,18 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(VarDecl varDecl) {
-    return null;
+    Symbol symbol = varDecl.getSymbol();
+    Type type = symbol.getType();
+    if (mCurrentFunction == null){
+      IntegerConstant numElements = IntegerConstant.get(mCurrentProgram, 1);
+      GlobalDecl newGlobal = new GlobalDecl(symbol, numElements);
+      mCurrentProgram.addGlobalVar(newGlobal);
+    } else {
+      LocalVar localVar = mCurrentFunction.getTempVar(type);
+      mCurrentLocalVarMap.put(symbol, localVar);
+    }
+
+    return new InstPair(new NopInst(), new NopInst());
   }
 
   private long getArrayTotalExtent(Type type) {
@@ -117,7 +129,17 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(ArrayDecl arrayDecl) {
-    return null;
+    Symbol symbol = arrayDecl.getSymbol();
+    ArrayType arrayType = (ArrayType)symbol.getType();
+    long totalElements = getArrayTotalExtent(arrayType);
+
+    if (mCurrentFunction == null){
+      IntegerConstant numElements = IntegerConstant.get(mCurrentProgram, totalElements);
+      GlobalDecl globalDecl = new GlobalDecl(symbol, numElements);
+      mCurrentProgram.addGlobalVar(globalDecl);
+    }
+
+    return new InstPair(new NopInst(), new NopInst());
   }
 
   /**
@@ -142,7 +164,23 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(VarAccess name) {
-    return null;
+    Symbol varSym = name.getSymbol();
+
+    // Local
+    if (mCurrentLocalVarMap.containsKey(varSym)){
+      return new InstPair(mCurrentLocalVarMap.get(varSym));
+    }
+
+    // Global
+    LocalVar tempVar = mCurrentFunction.getTempVar(varSym.getType());
+    AddressVar addressVar = mCurrentFunction.getTempAddressVar(varSym.getType());
+
+    // Create instructions
+    AddressAt addressAt = new AddressAt(addressVar, varSym);
+    LoadInst loadInst = new LoadInst(tempVar, addressVar);
+
+    addEdge(addressAt, loadInst);
+    return new InstPair(addressAt, loadInst, tempVar);
   }
 
   /**
@@ -168,7 +206,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(OpExpr operation) {
-
+    return null;
   }
 
   /** "in repo by mistake"; ignore **/
