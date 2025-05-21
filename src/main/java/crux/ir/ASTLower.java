@@ -238,11 +238,18 @@ public final class ASTLower implements NodeVisitor<InstPair> {
   @Override
   public InstPair visit(FuncCall funcCall) {
     Symbol callee = funcCall.getCallee();
+    boolean firstTrue = true;
     List<LocalVar> paramVars = new ArrayList<>();
     Instruction firstInst = new NopInst();
     Instruction lastInst = firstInst;
     for (Expression arg : funcCall.getArguments()){
       InstPair argIP = arg.accept(this);
+      if (firstTrue) {
+        firstInst = argIP.getStart();
+        lastInst = firstInst;
+        firstTrue = false;
+      }
+
       addEdge(lastInst, argIP.getStart());
       lastInst = argIP.getEnd();
 
