@@ -130,6 +130,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
         addEdge(current, statementIP.getStart());
         current = statementIP.getEnd();
 //      }
+
     }
 //    if (current == start) {
 //      return new InstPair(start, new NopInst());
@@ -145,16 +146,18 @@ public final class ASTLower implements NodeVisitor<InstPair> {
   public InstPair visit(VarDecl varDecl) {
     Symbol symbol = varDecl.getSymbol();
     Type type = symbol.getType();
+
     if (mCurrentFunction == null){
       IntegerConstant numElements = IntegerConstant.get(mCurrentProgram, 1);
       GlobalDecl newGlobal = new GlobalDecl(symbol, numElements);
       mCurrentProgram.addGlobalVar(newGlobal);
     } else {
       LocalVar localVar = mCurrentFunction.getTempVar(type);
+
       mCurrentLocalVarMap.put(symbol, localVar);
     }
-
-    return new InstPair(new NopInst(), new NopInst());
+    NopInst nop = new NopInst();
+    return new InstPair(nop, nop);
   }
 
   private long getArrayTotalExtent(Type type) {
@@ -252,18 +255,18 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     } else if (assignment.getLocation() instanceof VarAccess){
       VarAccess varAccess = (VarAccess) assignment.getLocation();
       Symbol varSym = varAccess.getSymbol();
-      if (!mCurrentLocalVarMap.containsKey(varSym)){
+      if (mCurrentLocalVarMap.containsKey(varSym)){
+        LocalVar lhsVar = mCurrentLocalVarMap.get(varSym);
+        assignInst = new CopyInst(lhsVar, rhsValue);
+        addEdge(lastInst, assignInst);
+        lastInst = assignInst;
+      } else {
         AddressVar globalAddr = mCurrentFunction.getTempAddressVar(varSym.getType());
         AddressAt addressAt = new AddressAt(globalAddr, varSym);
         assignInst = new StoreInst(rhsValue, globalAddr);
 
         addEdge(lastInst, addressAt);
         addEdge(addressAt, assignInst);
-        lastInst = assignInst;
-      } else {
-        LocalVar lhsVar = mCurrentLocalVarMap.get(varSym);
-        assignInst = new CopyInst(lhsVar, rhsValue);
-        addEdge(lastInst, assignInst);
         lastInst = assignInst;
       }
     }
