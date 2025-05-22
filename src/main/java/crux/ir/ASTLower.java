@@ -28,7 +28,8 @@ class InstPair {
   // Only one instruction
   InstPair(Instruction start, Value value){
     this.start = start;
-    this.end = new NopInst();
+//    this.end = new NopInst();
+    this.end = start;
     this.value = value;
   }
 
@@ -125,10 +126,10 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     for (Node n : statementList.getChildren()){
       Statement statement = (Statement) n;
       InstPair statementIP = statement.accept(this);
-      if (!(statementIP.getStart() instanceof NopInst)){
+//      if (!(statementIP.getStart() instanceof NopInst)){
         addEdge(current, statementIP.getStart());
         current = statementIP.getEnd();
-      }
+//      }
     }
 //    if (current == start) {
 //      return new InstPair(start, new NopInst());
@@ -233,7 +234,40 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Assignment assignment) {
-    return null;
+    InstPair rhsIP = assignment.getValue().accept(this);
+    LocalVar rhsValue = (LocalVar) rhsIP.getValue();
+
+    Instruction assignInst;
+    Instruction firstInst = rhsIP.getStart();
+    Instruction lastInst = rhsIP.getEnd();
+
+    if (assignment.getLocation() instanceof ArrayAccess){
+      InstPair arrayAccessIP = assignment.getLocation().accept(this);
+      AddressVar elementAddr = (AddressVar) arrayAccessIP.getValue();
+
+      assignInst = new StoreInst(rhsValue, elementAddr);
+      addEdge(lastInst, arrayAccessIP.getStart());
+      addEdge(arrayAccessIP.getEnd(), assignInst);
+      lastInst = assignInst;
+    } else if (assignment.getLocation() instanceof VarAccess){
+      VarAccess varAccess = (VarAccess) assignment.getLocation();
+      Symbol varSym = varAccess.getSymbol();
+      if (!mCurrentLocalVarMap.containsKey(varSym)){
+        AddressVar globalAddr = mCurrentFunction.getTempAddressVar(varSym.getType());
+        AddressAt addressAt = new AddressAt(globalAddr, varSym);
+        assignInst = new StoreInst(rhsValue, globalAddr);
+
+        addEdge(lastInst, addressAt);
+        addEdge(addressAt, assignInst);
+        lastInst = assignInst;
+      } else {
+        LocalVar lhsVar = mCurrentLocalVarMap.get(varSym);
+        assignInst = new CopyInst(lhsVar, rhsValue);
+        addEdge(lastInst, assignInst);
+        lastInst = assignInst;
+      }
+    }
+    return new InstPair(firstInst, lastInst);
   }
 
   /**
@@ -241,43 +275,35 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(FuncCall funcCall) {
-    Symbol callee = funcCall.getCallee();
-    boolean firstTrue = true;
     List<LocalVar> paramVars = new ArrayList<>();
     Instruction firstInst = new NopInst();
     Instruction lastInst = firstInst;
+
     for (Expression arg : funcCall.getArguments()){
       InstPair argIP = arg.accept(this);
-      if (firstTrue) {
-        firstInst = argIP.getStart();
-        lastInst = firstInst;
-        firstTrue = false;
-      }
-
       addEdge(lastInst, argIP.getStart());
       lastInst = argIP.getEnd();
 
-      // getValue guaranteed to be LocalVar
-      // Even BoolConst/IntConst are stored in LocalVar
-      // Check visit(Bool/IntConst) !
+
       paramVars.add((LocalVar) argIP.getValue());
     }
-
+    Type returnType = ((FuncType) funcCall.getCallee().getType()).getRet();
     CallInst callInst;
-    Type returnType = ((FuncType) callee.getType()).getRet();
+    LocalVar resultVar = null;
     if (!(returnType instanceof VoidType)){
-      // Non-void function
-      LocalVar resultVar = mCurrentFunction.getTempVar(returnType);
-      callInst = new CallInst(resultVar, callee, paramVars);
+      resultVar = mCurrentFunction.getTempVar(returnType);
+      callInst = new CallInst(resultVar, funcCall.getCallee(), paramVars);
+    } else {
+      callInst = new CallInst(funcCall.getCallee(), paramVars);
+    }
 
-      addEdge(lastInst, callInst);
+    addEdge(lastInst, callInst);
+    if (resultVar != null) {
       return new InstPair(firstInst, callInst, resultVar);
     } else {
-      // Void function
-      callInst = new CallInst(callee, paramVars);
-      addEdge(lastInst, callInst);
       return new InstPair(firstInst, callInst);
     }
+
   }
 
   /**
@@ -286,7 +312,71 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(OpExpr operation) {
-    return null;
+    InstPair leftIP = operation.getLeft().accept(this);
+    InstPair rightIP =
+            operation.getRight() != null ?
+            operation.getRight().accept(this) :
+            new InstPair(new NopInst(), new NopInst());
+
+    LocalVar resultVar = mCurrentFunction.getTempVar(operation.getType());
+
+    Instruction firstInst = leftIP.getStart();
+    addEdge(leftIP.getEnd(), rightIP.getStart());
+
+
+    Instruction opInst = null;
+    switch (operation.getOp()){
+      case ADD:
+        opInst = new BinaryOperator(BinaryOperator.Op.Add, resultVar,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case SUB:
+        opInst = new BinaryOperator(BinaryOperator.Op.Sub, resultVar,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case MULT:
+        opInst = new BinaryOperator(BinaryOperator.Op.Mul, resultVar,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case DIV:
+        opInst = new BinaryOperator(BinaryOperator.Op.Div, resultVar,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case GE:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.GE,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case GT:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.GT,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case LE:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.LE,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case LT:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.LT,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case EQ:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.EQ,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case NE:
+        opInst = new CompareInst(resultVar, CompareInst.Predicate.NE,
+                (LocalVar) leftIP.getValue(), (LocalVar) rightIP.getValue());
+        break;
+      case LOGIC_NOT:
+        opInst = new UnaryNotInst(resultVar, (LocalVar) leftIP.getValue());
+        break;
+    }
+
+
+    if (opInst != null) {addEdge(rightIP.getEnd(), opInst);}
+
+
+    return new InstPair(firstInst, opInst, resultVar);
+
   }
 
   /** "in repo by mistake"; ignore **/

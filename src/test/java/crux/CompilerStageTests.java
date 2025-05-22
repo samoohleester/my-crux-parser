@@ -201,8 +201,8 @@ final class CompilerStageTests {
           var outStream = new ByteArrayOutputStream();
           var outPrintStream = new PrintStream(outStream);
           var driver = new Driver(outPrintStream, outPrintStream);
-//          driver.enableEmulator();
-          driver.enableDebugEmulator();
+          driver.enableEmulator();
+//          driver.enableDebugEmulator();
           driver.setEmulatorInput(input);
 
           if (!driver.hasSupportEndToEnd()) {
