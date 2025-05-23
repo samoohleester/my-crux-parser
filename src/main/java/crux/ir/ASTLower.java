@@ -518,13 +518,13 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Break brk) {
-    Instruction loopExit = loopExitStack.getLast();
-    Instruction loopHead = loopHeadStack.getLast();
+    Instruction loopExit = loopExitStack.get(loopExitStack.size() - 1);
+    Instruction loopHead = loopHeadStack.get(loopHeadStack.size() - 1);
 
     NopInst breakInst = new NopInst();
     addEdge(breakInst, loopExit);
 
-    return new InstPair(breakInst, breakInst);
+    return new InstPair(breakInst, new NopInst());
 
 
   }
@@ -534,7 +534,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Continue cnt) {
-    Instruction loopHead = loopHeadStack.getLast();
+    Instruction loopHead = loopHeadStack.get(loopHeadStack.size() - 1);
     NopInst continueInst = new NopInst();
     addEdge(continueInst, loopHead);
     return new InstPair(continueInst, continueInst);
@@ -578,9 +578,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     addEdge(loopHead, bodyIP.getStart());
     addEdge(bodyIP.getEnd(), loopHead);
 
-    addJumpEdge(loopHead, loopExit);
-    loopExitStack.removeLast();
-    loopHeadStack.removeLast();
+    loopExitStack.remove(loopExitStack.size() - 1);
+    loopHeadStack.remove(loopHeadStack.size() - 1);
 
     return new InstPair(loopHead, loopExit);
 
