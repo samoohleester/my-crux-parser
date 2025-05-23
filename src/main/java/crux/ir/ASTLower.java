@@ -5,12 +5,14 @@ import crux.ast.*;
 import crux.ast.traversal.NodeVisitor;
 import crux.ast.types.*;
 import crux.ir.insts.*;
+//import jdk.dynalink.Operation;
 
 import java.sql.Array;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 
 class InstPair {
   private Instruction start;
@@ -61,6 +63,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
   private Function mCurrentFunction = null;
 
   private Map<Symbol, LocalVar> mCurrentLocalVarMap = null;
+  private List<Instruction> loopExitStack = new ArrayList<>();
+  private List<Instruction> loopHeadStack = new ArrayList<>();
 
   /**
    * A constructor to initialize member variables
@@ -127,8 +131,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
       Statement statement = (Statement) n;
       InstPair statementIP = statement.accept(this);
 //      if (!(statementIP.getStart() instanceof NopInst)){
-        addEdge(current, statementIP.getStart());
-        current = statementIP.getEnd();
+      addEdge(current, statementIP.getStart());
+      current = statementIP.getEnd();
 //      }
 
     }
@@ -321,24 +325,61 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     }
 
   }
+  private InstPair visitShortCircuitOp(OpExpr operation){
+    InstPair leftIP = operation.getLeft().accept(this);
+    LocalVar resultVar = mCurrentFunction.getTempVar(operation.getType());
+    JumpInst jumpInst = new JumpInst((LocalVar) leftIP.getValue());
 
+    InstPair rightIP = operation.getRight().accept(this);
+    CopyInst shortCircuitCopy, normalCopy;
+
+    if (operation.getOp()==OpExpr.Operation.LOGIC_OR){
+      BooleanConstant trueConst = BooleanConstant.get(mCurrentProgram, true);
+      shortCircuitCopy = new CopyInst(resultVar, trueConst);
+      normalCopy = new CopyInst(resultVar, (LocalVar) rightIP.getValue());
+    } else {
+      BooleanConstant falseConst = BooleanConstant.get(mCurrentProgram, false);
+      shortCircuitCopy = new CopyInst(resultVar, falseConst);
+      normalCopy = new CopyInst(resultVar, (LocalVar) rightIP.getValue());
+    }
+
+    NopInst mergeInst = new NopInst();
+
+    addEdge(leftIP.getEnd(), jumpInst);
+    if (operation.getOp() == OpExpr.Operation.LOGIC_OR){
+      addEdge(jumpInst, rightIP.getStart());
+      addJumpEdge(jumpInst, shortCircuitCopy);
+    } else {
+      addEdge(jumpInst, shortCircuitCopy);
+      addJumpEdge(jumpInst, rightIP.getStart());
+    }
+
+    addEdge(rightIP.getEnd(), normalCopy);
+    addEdge(normalCopy, mergeInst);
+    addEdge(shortCircuitCopy, mergeInst);
+
+    return new InstPair(leftIP.getStart(), mergeInst, resultVar);
+
+  }
   /**
    * to Handle Operations like Arithmetics and Comparisons Also to handle logical operations (and,
    * or, not)
    */
   @Override
   public InstPair visit(OpExpr operation) {
+    if (operation.getOp() == OpExpr.Operation.LOGIC_AND || operation.getOp() == OpExpr.Operation.LOGIC_OR){
+      return visitShortCircuitOp(operation);
+    }
     InstPair leftIP = operation.getLeft().accept(this);
     InstPair rightIP =
             operation.getRight() != null ?
-            operation.getRight().accept(this) :
-            new InstPair(new NopInst(), new NopInst());
+                    operation.getRight().accept(this) :
+                    new InstPair(new NopInst(), new NopInst());
 
     LocalVar resultVar = mCurrentFunction.getTempVar(operation.getType());
 
     Instruction firstInst = leftIP.getStart();
     addEdge(leftIP.getEnd(), rightIP.getStart());
-
 
     Instruction opInst = null;
     switch (operation.getOp()){
@@ -385,6 +426,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
       case LOGIC_NOT:
         opInst = new UnaryNotInst(resultVar, (LocalVar) leftIP.getValue());
         break;
+
     }
 
 
@@ -394,6 +436,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     return new InstPair(firstInst, opInst, resultVar);
 
   }
+
+
 
   /** "in repo by mistake"; ignore **/
   private InstPair visit(Expression expression) {
@@ -462,7 +506,11 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Return ret) {
-    return null;
+    InstPair indexIP = ret.getValue().accept(this);
+    ReturnInst returnInst = new ReturnInst(((LocalVar) indexIP.getValue()));
+    addEdge(indexIP.getEnd(), returnInst);
+    return new InstPair(indexIP.getStart(), returnInst);
+
   }
 
   /**
@@ -470,7 +518,15 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Break brk) {
-    return null;
+    Instruction loopExit = loopExitStack.getLast();
+    Instruction loopHead = loopHeadStack.getLast();
+
+    NopInst breakInst = new NopInst();
+    addEdge(breakInst, loopExit);
+
+    return new InstPair(breakInst, breakInst);
+
+
   }
 
   /**
@@ -478,7 +534,10 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Continue cnt) {
-    return null;
+    Instruction loopHead = loopHeadStack.getLast();
+    NopInst continueInst = new NopInst();
+    addEdge(continueInst, loopHead);
+    return new InstPair(continueInst, continueInst);
   }
 
   /**
@@ -486,14 +545,44 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(IfElseBranch ifElseBranch) {
-    return null;
+    InstPair conditionIP = ifElseBranch.getCondition().accept(this);
+    JumpInst jumpInst = new JumpInst((LocalVar) conditionIP.getValue());
+
+    InstPair thenIP = ifElseBranch.getThenBlock().accept(this);
+    InstPair elseIP = ifElseBranch.getElseBlock().accept(this);
+
+    NopInst mergeInst = new NopInst();
+    addEdge(conditionIP.getEnd(), jumpInst);
+    addEdge(jumpInst, elseIP.getStart());
+    addJumpEdge(jumpInst, thenIP.getStart());
+
+    addEdge(thenIP.getEnd(), mergeInst);
+    addEdge(elseIP.getEnd(), mergeInst);
+    return new InstPair(conditionIP.getStart(), mergeInst);
   }
-  
+
   /**
    * Loop Structures Make sure to correctly connect the loop condition to the body
    */
   @Override
   public InstPair visit(Loop loop) {
-    return null;
+    Instruction loopHead = new NopInst();
+    Instruction loopExit = new NopInst();
+
+    loopExitStack.add(loopExit);
+    loopHeadStack.add(loopHead);
+
+    InstPair bodyIP = loop.getBody().accept(this);
+
+
+    addEdge(loopHead, bodyIP.getStart());
+    addEdge(bodyIP.getEnd(), loopHead);
+
+    addJumpEdge(loopHead, loopExit);
+    loopExitStack.removeLast();
+    loopHeadStack.removeLast();
+
+    return new InstPair(loopHead, loopExit);
+
   }
 }
