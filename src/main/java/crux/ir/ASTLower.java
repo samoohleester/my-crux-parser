@@ -243,27 +243,40 @@ public final class ASTLower implements NodeVisitor<InstPair> {
    */
   @Override
   public InstPair visit(Assignment assignment) {
-    InstPair rhsIP = assignment.getValue().accept(this);
-    LocalVar rhsValue = (LocalVar) rhsIP.getValue();
+    Instruction firstInst = new NopInst();
+    Instruction lastInst = firstInst;
 
-    Instruction assignInst;
-    Instruction firstInst = rhsIP.getStart();
-    Instruction lastInst = rhsIP.getEnd();
-//    System.out.println("this is rhs: " + rhsValue.getType().toString());
+    LocalVar indexVar = null;
+    Symbol arraySymbol = null;
 
     if (assignment.getLocation() instanceof ArrayAccess){
       ArrayAccess arrayAccess = (ArrayAccess) assignment.getLocation();
+      arraySymbol = arrayAccess.getBase();
+
       InstPair indexIP = arrayAccess.getIndex().accept(this);
-
-      Symbol varSym = arrayAccess.getBase();
-//      System.out.println("this is type of array base: " + varSym.getType().toString());
-      AddressVar arrayAddr = mCurrentFunction.getTempAddressVar(varSym.getType());
-
-      AddressAt addressAt = new AddressAt(arrayAddr, varSym, (LocalVar) indexIP.getValue());
-      assignInst = new StoreInst(rhsValue, arrayAddr);
+      indexVar = (LocalVar) indexIP.getValue();
 
       addEdge(lastInst, indexIP.getStart());
-      addEdge(indexIP.getEnd(), addressAt);
+      lastInst = indexIP.getEnd();
+    }
+
+    InstPair rhsIP = assignment.getValue().accept(this);
+    LocalVar rhsValue = (LocalVar) rhsIP.getValue();
+
+    addEdge(lastInst, rhsIP.getStart());
+    lastInst = rhsIP.getEnd();
+
+    Instruction assignInst;
+
+    if (assignment.getLocation() instanceof ArrayAccess){
+      ArrayType arrayType = (ArrayType) arraySymbol.getType();
+      Type elementType = arrayType.getBase();
+      AddressVar arrayAddr = mCurrentFunction.getTempAddressVar(elementType);
+
+      AddressAt addressAt = new AddressAt(arrayAddr, arraySymbol, indexVar);
+      assignInst = new StoreInst(rhsValue, arrayAddr);
+
+      addEdge(lastInst, addressAt);
       addEdge(addressAt, assignInst);
 
       lastInst = assignInst;
@@ -379,7 +392,6 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     LocalVar resultVar = mCurrentFunction.getTempVar(operation.getType());
 
     Instruction firstInst = leftIP.getStart();
-    addEdge(leftIP.getEnd(), rightIP.getStart());
 
     Instruction opInst = null;
     switch (operation.getOp()){
@@ -430,8 +442,14 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     }
 
 
-    if (opInst != null) {addEdge(rightIP.getEnd(), opInst);}
-
+    if (opInst != null) {
+      if (opInst instanceof UnaryNotInst){
+        addEdge(leftIP.getEnd(), opInst);
+      } else {
+        addEdge(leftIP.getEnd(), rightIP.getStart());
+        addEdge(rightIP.getEnd(), opInst);
+      }
+    }
 
     return new InstPair(firstInst, opInst, resultVar);
 
