@@ -36,7 +36,7 @@ class InstPair {
   // No instruction
   InstPair(Value value){
     this.start = new NopInst();
-    this.end = new NopInst();
+    this.end = this.start;
     this.value = value;
   }
 
@@ -179,6 +179,7 @@ public final class ASTLower implements NodeVisitor<InstPair> {
   public InstPair visit(ArrayDecl arrayDecl) {
     Symbol symbol = arrayDecl.getSymbol();
     ArrayType arrayType = (ArrayType)symbol.getType();
+//    System.out.println("inside decl: " + arrayType.toString());
     long totalElements = getArrayTotalExtent(arrayType);
 
     if (mCurrentFunction == null){
@@ -216,7 +217,8 @@ public final class ASTLower implements NodeVisitor<InstPair> {
 
     // Local
     if (mCurrentLocalVarMap.containsKey(varSym)){
-      return new InstPair(mCurrentLocalVarMap.get(varSym));
+      NopInst nop = new NopInst();
+      return new InstPair(nop, nop, mCurrentLocalVarMap.get(varSym));
     }
 
     // Global
@@ -243,15 +245,26 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     Instruction assignInst;
     Instruction firstInst = rhsIP.getStart();
     Instruction lastInst = rhsIP.getEnd();
+//    System.out.println("this is rhs: " + rhsValue.getType().toString());
 
     if (assignment.getLocation() instanceof ArrayAccess){
-      InstPair arrayAccessIP = assignment.getLocation().accept(this);
-      AddressVar elementAddr = (AddressVar) arrayAccessIP.getValue();
+      ArrayAccess arrayAccess = (ArrayAccess) assignment.getLocation();
+      InstPair indexIP = arrayAccess.getIndex().accept(this);
 
-      assignInst = new StoreInst(rhsValue, elementAddr);
-      addEdge(lastInst, arrayAccessIP.getStart());
-      addEdge(arrayAccessIP.getEnd(), assignInst);
+      Symbol varSym = arrayAccess.getBase();
+//      System.out.println("this is type of array base: " + varSym.getType().toString());
+      AddressVar arrayAddr = mCurrentFunction.getTempAddressVar(varSym.getType());
+
+      AddressAt addressAt = new AddressAt(arrayAddr, varSym, (LocalVar) indexIP.getValue());
+      assignInst = new StoreInst(rhsValue, arrayAddr);
+
+      addEdge(lastInst, indexIP.getStart());
+      addEdge(indexIP.getEnd(), addressAt);
+      addEdge(addressAt, assignInst);
+
       lastInst = assignInst;
+
+
     } else if (assignment.getLocation() instanceof VarAccess){
       VarAccess varAccess = (VarAccess) assignment.getLocation();
       Symbol varSym = varAccess.getSymbol();
@@ -394,20 +407,21 @@ public final class ASTLower implements NodeVisitor<InstPair> {
   public InstPair visit(ArrayAccess access) {
     // Assumes arrays are ONLY global //
     Symbol a = access.getBase();
-      Type arrayType = a.getType(); // expected to be ArrayType
+    Type arrayType = a.getType(); // expected to be ArrayType
 
     InstPair indexIP = access.getIndex().accept(this);
-    Value indexValue = indexIP.getValue();
-
-    AddressVar addrVar = mCurrentFunction.getTempAddressVar(arrayType);
+    LocalVar indexValue = (LocalVar) indexIP.getValue();
 
     Type elementType = ((ArrayType) arrayType).getBase();
+    AddressVar addrVar = mCurrentFunction.getTempAddressVar(arrayType);
+
     LocalVar resultVar = mCurrentFunction.getTempVar(elementType);
 
     // initializes addrVar w/ AddressAt instruction before use
     // so addrVar now has a new value
 
-    AddressAt addressAt = new AddressAt(addrVar, a, (LocalVar) indexValue);
+    AddressAt addressAt = new AddressAt(addrVar, a, indexValue);
+//    System.out.println("result var in arrayaccess is: " + resultVar.getType().toString());
     LoadInst loadInst = new LoadInst(resultVar, addrVar);
 
     addEdge(indexIP.getEnd(), addressAt);
