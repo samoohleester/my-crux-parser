@@ -413,7 +413,9 @@ public final class ASTLower implements NodeVisitor<InstPair> {
     LocalVar indexValue = (LocalVar) indexIP.getValue();
 
     Type elementType = ((ArrayType) arrayType).getBase();
-    AddressVar addrVar = mCurrentFunction.getTempAddressVar(arrayType);
+
+    // USE ELEMENT TYPE, NOT ARRAYTYPE. ADDRVAR SHOULD HOLD TYPE OF ELEMENT. BRUH.
+    AddressVar addrVar = mCurrentFunction.getTempAddressVar(elementType);
 
     LocalVar resultVar = mCurrentFunction.getTempVar(elementType);
 
